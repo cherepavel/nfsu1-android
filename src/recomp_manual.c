@@ -1,4 +1,5 @@
 #include "../xboxrecomp/include/nfsu_log.h"
+#include "../xboxrecomp/src/kernel/video_layout.h"
 #include "input_mode.h"
 #include "widescreen.h"
 /**
@@ -736,7 +737,7 @@ void sub_000192C0(void)
  * this+0x3C+4*(N-1) (thiscall, the message, ret 4; dispatch at
  * 0x000C281C), Favorite Drive Camera's being sub_000C0C90: step a value,
  * rewrite the texts with sub_000DD490(package, object name, text) and
- * play the arrow sound (sub_000DDDE0 / sub_000DDD60). Rows 3..9 are added
+ * play the arrow sound (sub_000DDDE0 / sub_000DDD60). Rows 3..10 are added
  * the same way after the original setup; their handlers are our own, at
  * unused int3 bytes after sub_000C0C20 (ROW_HANDLER_VA, recomp_lookup_manual).
  * Texts are our own strings in guest memory -- the language files are
@@ -767,6 +768,7 @@ void sub_000192C0(void)
 #define FE_PAD_RIGHT    0xB5971BF1u
 #define ROW_HANDLER_VA  0x000C0C83u     /* + row index: int3 padding */
 #define ROW_FIRST       3               /* rows 1-2 are the game's */
+#define ROW_LAST        10
 #define ENVMAP_VIEW(id) (0x002C5F20u + (uint32_t)(id) * 0x60u)
 
 #ifdef NFSU2_VULKAN
@@ -794,6 +796,7 @@ static int s_scale_saved;               /* nfsu1x_options.txt had scale= */
 static int s_fxaa = 1;                  /* 0 off, 1 on */
 static int s_aniso_idx = 4;             /* into s_aniso_lvl: 16x */
 static int s_square = 1;                /* 0 off, 1 on */
+static int s_aspect = XBOX_VIDEO_ASPECT_AUTO;
 
 typedef struct {
     const char *label;
@@ -831,6 +834,17 @@ static const char *const s_scale_texts[] = { "1x", "1.5x", "2x", "2.5x" };
 static const char *const s_aniso_texts[] = { "Off", "2x", "4x", "8x", "16x" };
 #endif
 static const char *const s_fps_texts[] = { "30 FPS", "60 FPS" };
+static const char *const s_aspect_texts[] = {
+    [XBOX_VIDEO_ASPECT_AUTO] = "Auto",
+    [XBOX_VIDEO_ASPECT_STRETCH] = "Stretch",
+    [XBOX_VIDEO_ASPECT_4_3] = "4:3",
+    [XBOX_VIDEO_ASPECT_16_9] = "16:9",
+};
+
+static void aspect_changed(void)
+{
+    xbox_video_set_aspect_mode(s_aspect);
+}
 
 /* The three D3D loads that encode normal flip timing call this helper.
  * Temporary D3D modes, such as immediate and four-vblank flips, pass through. */
@@ -860,12 +874,15 @@ static const OptRow s_rows[] = {
 #endif
     { "Frame Rate:", s_fps_texts, 2, &s_fps60, frame_rate_changed },
     { "Blur/Bloom:", s_onoff, 2, &s_blur, NULL },
+    { "Aspect Ratio:", s_aspect_texts, XBOX_VIDEO_ASPECT_COUNT, &s_aspect, aspect_changed },
 };
 #define N_ROWS ((int)(sizeof s_rows / sizeof s_rows[0]))
+_Static_assert(ROW_FIRST + N_ROWS - 1 <= ROW_LAST, "Camera rows exceed native slots");
 
 static void options_log(void)
 {
-    NFS_LOG_INFO("system", "[options] blur %s\n", s_blur ? "on" : "off");
+    NFS_LOG_INFO("system", "[options] blur %s, aspect ratio %s\n",
+            s_blur ? "on" : "off", s_aspect_texts[s_aspect]);
     NFS_LOG_INFO("system", "[options] race frame rate %d FPS (experimental 60 FPS)\n",
             s_fps60 ? 60 : 30);
 #ifdef NFSU2_VULKAN
@@ -909,6 +926,13 @@ void nfsu1_options_load(void)
                 s_blur = line[5] != '0';
             else if (!strncmp(line, "fps=", 4))
                 s_fps60 = atoi(line + 4) == 60;
+            else if (!strncmp(line, "aspect=", 7)) {
+                char *end;
+                long mode = strtol(line + 7, &end, 10);
+                if (end != line + 7 && !end[strspn(end, " \t\r\n")] &&
+                    mode >= XBOX_VIDEO_ASPECT_AUTO && mode < XBOX_VIDEO_ASPECT_COUNT)
+                    s_aspect = (int)mode;
+            }
             else if (!strncmp(line, "fxaa=", 5))
                 s_fxaa = line[5] != '0';
             else if (!strncmp(line, "square=", 7))
@@ -934,6 +958,7 @@ void nfsu1_options_load(void)
     input_mode_configure(sensor_preference, race_overlay);
 #endif
     refl_changed();
+    aspect_changed();
 #ifdef NFSU2_VULKAN
     {
         const char *e = getenv("RECOMP_GL_SCALE");
@@ -962,6 +987,7 @@ static void options_save(void)
         return;
     }
     fprintf(f, "reflections=%d\nfps=%d\nblur=%d\n", s_refl, s_fps60 ? 60 : 30, s_blur);
+    fprintf(f, "aspect=%d\n", s_aspect);
     if (s_scale_saved)
         fprintf(f, "scale=%d\n", s_scale_pct[s_scale_idx]);
 #ifdef NFSU2_VULKAN
@@ -1063,9 +1089,11 @@ void sub_000C1FD0(void)
 
 static const char *const s_name_obj[] = {
     "OptionName_3", "OptionName_4", "OptionName_5", "OptionName_6", "OptionName_7", "OptionName_8", "OptionName_9",
+    "OptionName_10",
 };
 static const char *const s_data_obj[] = {
     "OptionData_3", "OptionData_4", "OptionData_5", "OptionData_6", "OptionData_7", "OptionData_8", "OptionData_9",
+    "OptionData_10",
 };
 
 static void opt_row_text(uint32_t screen, int i)
@@ -1191,7 +1219,7 @@ static void race_hold_scanner(void (*original)(void), int analog)
 void sub_00131050(void) { race_hold_scanner(sub_00131050_gen, 1); }
 void sub_00130A70(void) { race_hold_scanner(sub_00130A70_gen, 0); }
 
-#define SENSOR_HANDLER_VA (ROW_HANDLER_VA + 7u)
+#define SENSOR_HANDLER_VA (ROW_HANDLER_VA + ROW_LAST - ROW_FIRST + 1u)
 /* Retail FEng: DC340 finds an object, DC220 toggles its selectable state,
  * and DCD30 changes its color (including native cache invalidation). BF958
  * uses the same disable/color path with FF606060 for unavailable entries. */
@@ -1383,16 +1411,14 @@ static void opt_row_input(int i)
 }
 
 static void opt_row_input_0(void) { opt_row_input(0); }
-#ifdef NFSU2_VULKAN
 static void opt_row_input_1(void) { opt_row_input(1); }
 static void opt_row_input_2(void) { opt_row_input(2); }
 static void opt_row_input_3(void) { opt_row_input(3); }
+#ifdef NFSU2_VULKAN
 static void opt_row_input_4(void) { opt_row_input(4); }
 static void opt_row_input_5(void) { opt_row_input(5); }
 static void opt_row_input_6(void) { opt_row_input(6); }
-#else
-static void opt_row_input_1(void) { opt_row_input(1); }
-static void opt_row_input_2(void) { opt_row_input(2); }
+static void opt_row_input_7(void) { opt_row_input(7); }
 #endif
 
 /* Race render (cdecl, no arguments): cube-face views off for the call. */
@@ -1650,14 +1676,12 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 
     if (xbox_va - ROW_HANDLER_VA < (uint32_t)N_ROWS) {
         static const recomp_func_t row_input[] = {
-            opt_row_input_0,
+            opt_row_input_0, opt_row_input_1, opt_row_input_2, opt_row_input_3,
 #ifdef NFSU2_VULKAN
-            opt_row_input_1, opt_row_input_2, opt_row_input_3, opt_row_input_4,
-            opt_row_input_5, opt_row_input_6,
-#else
-            opt_row_input_1, opt_row_input_2,
+            opt_row_input_4, opt_row_input_5, opt_row_input_6, opt_row_input_7,
 #endif
         };
+        _Static_assert(sizeof row_input / sizeof row_input[0] == N_ROWS, "Missing Camera row handler");
         return row_input[xbox_va - ROW_HANDLER_VA];
     }
     return (recomp_func_t)0;

@@ -56,6 +56,18 @@ int main(void)
     /* Resize back to native in the same process; no sticky widescreen. */
     xbox_video_set_output_size(1024, 768);
     assert(nfsu_widescreen_layout().mode == NFSU_WIDESCREEN_NATIVE);
+    xbox_video_set_aspect_mode(XBOX_VIDEO_ASPECT_16_9);
+    NfsuWidescreenLayout fixed = nfsu_widescreen_layout();
+    assert(fixed.mode == NFSU_WIDESCREEN_ADAPTIVE && fixed.aspect == 16.0f / 9.0f);
+    assert(fixed.hud_scale == 0.75f);
+    float x = 1.0f, y = 2.0f;
+    nfsu_widescreen_projection(&fixed, 0, &x, &y);
+    assert(x == 1.125f && y == 2.0f);
+    xbox_video_set_aspect_mode(XBOX_VIDEO_ASPECT_STRETCH);
+    assert(nfsu_widescreen_layout().mode == NFSU_WIDESCREEN_NATIVE);
+    xbox_video_set_aspect_mode(XBOX_VIDEO_ASPECT_4_3);
+    assert(nfsu_widescreen_layout().mode == NFSU_WIDESCREEN_NATIVE);
+    xbox_video_set_aspect_mode(XBOX_VIDEO_ASPECT_AUTO);
 
     setenv("RECOMP_ADAPTIVE_WIDESCREEN", "0", 1);
     nfsu_widescreen_configure("1");

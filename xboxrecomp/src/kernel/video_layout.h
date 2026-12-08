@@ -8,8 +8,20 @@ typedef struct {
     uint32_t width, height;
 } XboxVideoRect;
 
-/* Configure before starting guest/render threads. Off unless opted in by
- * the host; the title must also adapt its projection and UI to this mode. */
+typedef enum {
+    XBOX_VIDEO_ASPECT_AUTO,
+    XBOX_VIDEO_ASPECT_STRETCH,
+    XBOX_VIDEO_ASPECT_4_3,
+    XBOX_VIDEO_ASPECT_16_9,
+    XBOX_VIDEO_ASPECT_COUNT
+} XboxVideoAspectMode;
+
+/* The explicit aspect mode can change while the renderer is active. */
+void xbox_video_set_aspect_mode(XboxVideoAspectMode mode);
+XboxVideoAspectMode xbox_video_aspect_mode(void);
+
+/* Startup policy for Auto. Off unless opted in by the host; the title
+ * must also adapt its projection and UI to this mode. */
 void xbox_video_set_adaptive_widescreen(int enabled);
 int xbox_video_adaptive_widescreen(void);
 
