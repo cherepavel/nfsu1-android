@@ -39,6 +39,7 @@
 #include "gl_psh.h"
 #include "gl_vsh.h"
 #include "../kernel/nv2a_backend.h"
+#include "../kernel/video_layout.h"
 
 #include <SDL.h>
 #include <stdio.h>
@@ -2118,14 +2119,15 @@ static void gl_flip(void)
         }
     }
 
-    /* Present: the logical aspect (surface / AA factor; 16:9 for a
-     * widescreen title), letterboxed, with
-     * the top-first rows turned the right way up. */
+    /* Present with the top-first rows turned the right way up. */
     /* The host may know the real on-screen size better than SDL (the
      * Switch's EGL surface follows the display, SDL keeps the window's
      * creation size). */
     if (!nv2a_gl_screen_size(&ww, &wh) || ww <= 0 || wh <= 0)
         SDL_GL_GetDrawableSize(s_win, &ww, &wh);
+    if (ww <= 0 || wh <= 0)
+        goto swap;
+    xbox_video_set_output_size((uint32_t)ww, (uint32_t)wh);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, s->fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glDisable(GL_SCISSOR_TEST);
@@ -2134,12 +2136,10 @@ static void gl_flip(void)
     glClear(GL_COLOR_BUFFER_BIT);
     {
         float lw = (float)s->w / (float)s->aa_sx, lh = (float)s->h / (float)s->aa_sy;
-        /* A widescreen title renders 640x480 anamorphic: show it at 16:9. */
-        if (xbox_video_widescreen() && lw < lh * 1.5f)
-            lw = lh * 16.0f / 9.0f;
-        float scale = (float)ww / lw < (float)wh / lh ? (float)ww / lw : (float)wh / lh;
-        int dw = (int)(lw * scale), dh = (int)(lh * scale);
-        int dx = (ww - dw) / 2, dy = (wh - dh) / 2;
+        XboxVideoRect rect = xbox_video_output_rect(lw, lh, (uint32_t)ww, (uint32_t)wh,
+                                                     xbox_video_widescreen());
+        int dw = (int)rect.width, dh = (int)rect.height;
+        int dx = rect.x, dy = wh - rect.y - dh; /* GL origin is bottom-left. */
         /* Scissored to the picture: Switch Mesa (nouveau) runs a scaled,
          * flipped blit over more than the destination rectangle, and the
          * pillarbox bars filled with the source's edge columns stretched

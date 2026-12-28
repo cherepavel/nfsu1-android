@@ -28,9 +28,13 @@ void nfsu_widescreen_configure(const char *property)
 NfsuWidescreenLayout nfsu_widescreen_layout(void)
 {
     NfsuWidescreenLayout layout = {NFSU_WIDESCREEN_NATIVE, 4.0f / 3.0f, 1, 0, 1};
-    if (!corrections_enabled()) return layout;
-    if (xbox_video_adaptive_widescreen()) {
-        layout.aspect = xbox_video_output_aspect();
+    XboxVideoAspectMode mode = xbox_video_aspect_mode();
+    if (mode == XBOX_VIDEO_ASPECT_STRETCH || mode == XBOX_VIDEO_ASPECT_4_3)
+        return layout;
+    if (mode == XBOX_VIDEO_ASPECT_AUTO && !corrections_enabled())
+        return layout;
+    if (mode == XBOX_VIDEO_ASPECT_16_9 || xbox_video_adaptive_widescreen()) {
+        layout.aspect = mode == XBOX_VIDEO_ASPECT_16_9 ? 16.0f / 9.0f : xbox_video_output_aspect();
         /* Auto-widescreen is needed only beyond the original 4:3 frame.
          * Keep the native camera, HUD and garage angle at 4:3. */
         if (layout.aspect <= 4.0f / 3.0f) return layout;

@@ -38,7 +38,7 @@ link = ['-Wl,-dead_strip' if sys.platform == 'darwin' and not android
 suites = {
     'manual_native_wrappers': ['src/recomp_manual.c'],
     'gpu_flip_accounting': ['src/recomp_manual.c'],
-    'options_blur': ['src/input_mode.c'],
+    'options_blur': ['src/input_mode.c', 'xboxrecomp/src/kernel/video_layout.c'],
     'port_credits': [],
     'controller_touch_options': ['src/input_mode.c', 'src/race_touch.c'],
     'race_hold_scanner': ['src/race_touch.c'],

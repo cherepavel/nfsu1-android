@@ -78,6 +78,16 @@ int main(void)
     assert(!menu_touch_position(&sample, 1, 1, &x, &y));
     assert(!menu_touch_position(&sample, 1, NAN, &x, &y));
 
+    sample = (MenuTouchSample){ .x = .15f, .y = .5f, .width = 2400,
+        .height = 1080, .active = 1 };
+    xbox_video_set_aspect_mode(XBOX_VIDEO_ASPECT_STRETCH);
+    assert(menu_touch_position(&sample, 1, 1, &x, &y) && x == -224 && y == 0);
+    xbox_video_set_aspect_mode(XBOX_VIDEO_ASPECT_4_3);
+    assert(!menu_touch_position(&sample, 1, 1, &x, &y));
+    xbox_video_set_aspect_mode(XBOX_VIDEO_ASPECT_16_9);
+    assert(menu_touch_position(&sample, 0, 1, &x, &y) && x == -280 && y == 0);
+    xbox_video_set_aspect_mode(XBOX_VIDEO_ASPECT_AUTO);
+
     /* An overloaded queue cancels rather than leaving a held mouse button. */
     for (int i = 0; i < 40; i++) {
         menu_touch_event(MENU_TOUCH_DOWN, .5f, .5f, 1280, 720);

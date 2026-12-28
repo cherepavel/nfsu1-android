@@ -1,7 +1,8 @@
 #include "input_mode.h"
 /* cc -O1 -ffunction-sections -fdata-sections -Isrc
  * -Ixboxrecomp/include -Iandroid/app/build/generated/recomp tests/options_blur.c
- * src/input_mode.c -Wl,--gc-sections -lm -o /tmp/nfsu-options-blur-test */
+ * src/input_mode.c xboxrecomp/src/kernel/video_layout.c
+ * -Wl,--gc-sections -lm -o /tmp/nfsu-options-blur-test */
 #include <assert.h>
 #include <unistd.h>
 #include "../src/recomp_manual.c"
@@ -31,7 +32,10 @@ int main(void)
     assert(mkdtemp(directory) && chdir(directory) == 0);
     g_xbox_mem_offset = (ptrdiff_t)ram;
     assert(s_blur == 1);
-    assert(!strcmp(s_rows[N_ROWS - 1].label, "Blur/Bloom:"));
+    assert(!strcmp(s_rows[N_ROWS - 2].label, "Blur/Bloom:"));
+    assert(!strcmp(s_rows[N_ROWS - 1].label, "Aspect Ratio:"));
+    assert(s_aspect == XBOX_VIDEO_ASPECT_AUTO);
+    s_aspect = XBOX_VIDEO_ASPECT_4_3;
     MEM32(0x21C0A8) = 1;
     for (int reflections = 0; reflections < 2; reflections++) {
         s_refl = reflections;
@@ -52,8 +56,11 @@ int main(void)
                 assert(MEM8(ENVMAP_VIEW(10 + n) + 8) == n + 1);
             options_save();
             s_blur = !enabled;
+            s_aspect = XBOX_VIDEO_ASPECT_AUTO;
             nfsu1_options_load();
             assert(s_blur == enabled);
+            assert(s_aspect == XBOX_VIDEO_ASPECT_4_3);
+            assert(xbox_video_aspect_mode() == XBOX_VIDEO_ASPECT_4_3);
         }
     }
     assert(calls == 4);
