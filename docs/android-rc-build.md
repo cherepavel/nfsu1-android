@@ -22,6 +22,8 @@ than requiring users to reproduce the investigation's device properties.
 | --- | --- | --- |
 | Guest runtime executor | On | debug.nfsu.executor=0 restores the previous runtime path |
 | Dynamic-state command cache | On | debug.nfsu.state_cache=0 |
+| Main-scene instancing | On for eligible Android draws | debug.nfsu.main_instancing=0 disables it, 2 counts unbatched draws, 1 or empty enables it. Read at startup and every 120 flips. |
+| Reflection instancing | Off | debug.nfsu.reflection_instancing=1, independent of the main scene |
 | Direct vertex upload cache | On on Android | debug.nfsu.vertex_cache=0; 2 measures reuse without skipping uploads; next process |
 | Fused index upload | On on Android | debug.nfsu.index_fuse=0 restores the previous path; next process |
 | Descriptor allocation reuse | On on Android ordinary-descriptor path | debug.nfsu.descriptor_reuse=0 restores per-draw allocation; next process |

@@ -615,6 +615,7 @@ static void pend_flush(void);
 
 #ifdef __ANDROID__
 static int s_reflection_instance_mode, s_main_instance_mode;
+static void scene_instance_poll(void);
 #include "nv2a_vk_unused_depth.h"
 #include "nv2a_vk_draw_audit.h"
 #endif
@@ -3395,6 +3396,10 @@ static int ready(void)
         return 0;
     clear_image_color(s_dummy_cube_img, 0, 0, 0, 0);
     s_state = 1;
+#ifdef __ANDROID__
+    /* Honor ADB overrides before the first draw, including an explicit 0. */
+    scene_instance_poll();
+#endif
     NFS_LOG_DEBUG("graphics", "  [VK] ready%s: BC %s, depth %s, depth clamp %s, UBO align %u,"
             " mips %s (bias %g), aniso %gx, FXAA %s\n",
             s_headless ? " (headless)" : "", s_have_bc ? "yes" : "no",
@@ -4114,8 +4119,8 @@ static int reflection_instance_face(const Nv2aRawBatch *b)
 
 static int main_instance_surface(const Nv2aRawBatch *b)
 {
-    /* Both alternating color buffers become recent flip sources. Limit this
-     * trial to depth-tested vertex-program draws, outside the native UI. */
+    /* Both alternating color buffers become recent flip sources. Only batch
+     * depth-tested vertex-program draws outside the native UI. */
     if (b->xform != 2 || !b->zeta_va || !b->regs[0x30C / 4] || s_native_ui_phase)
         return 0;
     const VkSurf *s = s_rt && s_rt->va == b->color_va ? s_rt : surf_find(b->color_va);
@@ -4135,15 +4140,16 @@ static void scene_instance_report(unsigned scope, const char *tag, const char *n
     }
     char property[PROP_VALUE_MAX] = {0};
     __system_property_get(name, property);
-    /* Mode 2 counts the original draws for a live control. */
-    int next = !strcmp(property, "1") ? 1 : !strcmp(property, "2") ? 2 : 0;
-    if (next != *mode) {
+    /* Empty restores the per-scope default. Mode 2 counts unbatched draws. */
+    int next = !*property ? (scope == INSTANCE_MAIN)
+             : !strcmp(property, "1") ? 1 : !strcmp(property, "2") ? 2 : 0;
+    if (!s_frame || next != *mode) {
         *mode = next;
         NFS_LOG_INFO("graphics", "[%s] next_mode=%d frame=%u\n", tag, next, s_frame);
     }
 }
 
-static void scene_instance_flip(void)
+static void scene_instance_poll(void)
 {
     if (s_frame % 120)
         return;
@@ -4363,7 +4369,7 @@ static void vk_draw_raw_impl(const Nv2aRawBatch *b)
 #ifdef __ANDROID__
     unsigned measured_scope = 0;
     int mode = 0;
-    if (!instance) {
+    if (!instance && !s_inst_alt) {
         if (s_reflection_instance_mode && reflection_instance_face(b)) {
             measured_scope = INSTANCE_REFLECTION;
             mode = s_reflection_instance_mode;
@@ -5117,7 +5123,7 @@ static void vk_flip_impl(void)
     s_native_ui_phase = 0; /* also recover from a skipped closing marker */
     s_frame++;
 #ifdef __ANDROID__
-    scene_instance_flip();
+    scene_instance_poll();
     draw_audit_flip(s_frame, s_inst_on || s_reflection_instance_mode == 1 || s_main_instance_mode == 1);
 #endif
     if (s_frame % 300 == 0) {

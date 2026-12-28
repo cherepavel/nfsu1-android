@@ -30,9 +30,12 @@ flush_start = source.index("static void pend_flush(void)\n{", end)
 hold_start = source.index("static void pend_hold(", match_end)
 hold_end = source.index("static void vk_draw_raw_impl(", hold_start)
 main_start = source.index("static int main_instance_surface(")
-main_end = source.index("static void scene_instance_report(", main_start)
+main_end = source.index("#endif", main_start)
+scope_start = source.index("enum { INSTANCE_REFLECTION")
+scope_end = source.index("static int reflection_instance_face(", scope_start)
 (args.output_dir / "index_instancing_under_test.h").write_text(
-    "#define __ANDROID__ 1\n" + source[regs_start:end] + source[main_start:main_end] + source[flush_start:match_end]
+    "#define __ANDROID__ 1\n" + source[regs_start:end] + source[scope_start:scope_end]
+    + source[main_start:main_end] + source[flush_start:match_end]
     + source[hold_start:hold_end] + "#undef __ANDROID__\n")
 binary = args.output_dir / "vulkan-index-upload"
 command = shlex.split(args.cc) + ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",

@@ -25,7 +25,8 @@ static int s_in_render, s_native_ui_phase;
 typedef struct { uint32_t va, gen, screen_frame; int screen_seen; } VkSurf;
 static VkSurf s_surf[2], *s_rt = s_surf;
 static struct { int active; } s_native_ui[2];
-static struct { uint64_t draws, appended, indices; } s_scene_instances[3];
+static int s_reflection_instance_mode, s_main_instance_mode;
+static const char *main_property, *reflection_property;
 static unsigned issued_indices, issued_instances;
 static uint8_t register_dirty[0x2000 / 64];
 #define VK_CONST_SIZE (192 * 16)
@@ -77,18 +78,54 @@ VKAPI_ATTR void VKAPI_CALL vkCmdBindIndexBuffer(VkCommandBuffer command,
 
 #include "nv2a_vk_indices.h"
 #include "legacy_indices_under_test.h"
-#include "index_instancing_under_test.h"
 
 #define PROP_VALUE_MAX 92
-#define NFS_LOG_INFO(...) ((void)0)
+#define NFS_LOG_INFO(category, ...) do { if (0) printf(__VA_ARGS__); } while (0)
 static int __system_property_get(const char *name, char *value)
 {
     const char *property;
     if (!strcmp(name, "debug.nfsu.index_fuse")) property = getenv("INDEX_TEST_FUSE");
+    else if (!strcmp(name, "debug.nfsu.main_instancing")) property = main_property;
+    else if (!strcmp(name, "debug.nfsu.reflection_instancing")) property = reflection_property;
     else { assert(!strcmp(name, "debug.nfsu.index_stats")); property = getenv("INDEX_TEST_STATS"); }
     return snprintf(value, PROP_VALUE_MAX, "%s", property ? property : "");
 }
 #include "index_selector_under_test.h"
+#include "index_instancing_under_test.h"
+
+static void test_scene_instance_modes(void)
+{
+    s_frame = 0;
+    scene_instance_poll();
+    assert(s_main_instance_mode == 1 && s_reflection_instance_mode == 0);
+    main_property = "0";
+    scene_instance_poll();
+    assert(s_main_instance_mode == 0);
+    main_property = "2";
+    reflection_property = "1";
+    s_frame = 119;
+    scene_instance_poll();
+    assert(s_main_instance_mode == 0 && s_reflection_instance_mode == 0);
+    s_frame = 120;
+    scene_instance_poll();
+    assert(s_main_instance_mode == 2 && s_reflection_instance_mode == 1);
+    s_scene_instances[INSTANCE_MAIN].draws = 9;
+    main_property = "1";
+    reflection_property = "";
+    s_frame = 240;
+    scene_instance_poll();
+    assert(!s_scene_instances[INSTANCE_MAIN].draws);
+    assert(s_main_instance_mode == 1 && s_reflection_instance_mode == 0);
+    main_property = "invalid";
+    s_frame = 360;
+    scene_instance_poll();
+    assert(s_main_instance_mode == 0);
+    main_property = "";
+    s_frame = 480;
+    scene_instance_poll();
+    assert(s_main_instance_mode == 1 && s_reflection_instance_mode == 0);
+    puts("Scene instancing: defaults, startup override, live switching and reset: PASS");
+}
 
 static uint32_t source[2052], scratch[2052], saved_source[2052];
 static uint32_t expected[4096], actual[4104];
@@ -243,6 +280,7 @@ int main(int argc, char **argv)
         return 0;
     }
     assert(argc == 1);
+    test_scene_instance_modes();
     test_register_comparison();
     assert(!nv2a_raw_indices_direct(0, 0));
     assert(!nv2a_raw_indices_direct(NV2A_BACKEND_RAW_DIRECT, 0));
